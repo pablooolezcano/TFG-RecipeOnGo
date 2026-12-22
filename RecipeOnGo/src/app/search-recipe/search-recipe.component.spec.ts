@@ -1,63 +1,33 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
-import { IonicModule } from '@ionic/angular';
-import { HttpClientTestingModule } from '@angular/common/http/testing';
-import { SpooncularApiService } from '../services/spooncular-api.service';
 import { Router } from '@angular/router';
-import { AlertController } from '@ionic/angular';
+import { TestBed } from '@angular/core/testing';
+import { HttpTestingController } from '@angular/common/http/testing';
 import { SearchRecipeComponent } from './search-recipe.component';
+import { setupComponent } from '../../testing/test-helpers';
 
 describe('SearchRecipeComponent', () => {
-  let component: SearchRecipeComponent;
-  let fixture: ComponentFixture<SearchRecipeComponent>;
-  let apiService: SpooncularApiService;
-  let router: Router;
-  let alertController: AlertController;
-
-  beforeEach(waitForAsync(() => {
-    apiService = jasmine.createSpyObj('SpooncularApiService', [
-      'getRandomRecipes',
-      'getRecipes',
-      'getAdvanceQueryRecipes',
-    ]);
-    router = jasmine.createSpyObj('Router', ['navigate', 'navigateByUrl']);
-    alertController = jasmine.createSpyObj('AlertController', ['create']);
-    
-    TestBed.configureTestingModule({
-      declarations: [ SearchRecipeComponent ],
-      imports: [IonicModule.forRoot(), HttpClientTestingModule]
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(SearchRecipeComponent);
-    component = fixture.componentInstance;
+  it('should create and load random recipes', async () => {
+    const { component, fixture } = await setupComponent(SearchRecipeComponent);
     fixture.detectChanges();
-  }));
-
-  it('should create', () => {
-    expect(component).toBeTruthy();
+    const req = TestBed.inject(HttpTestingController).expectOne((r) => r.url.endsWith('/random'));
+    req.flush({ recipes: [{ id: 1, title: 'A', image: '' }] });
+    expect(component.recipes.length).toBe(1);
+    expect(component.existResult).toBe(true);
   });
 
-  it('should set searchText when input text changes', () => {
-    const inputText = 'chicken';
-    const event = { detail: { value: inputText } };
-    component.search(event);
-    expect(component.searchText).toBe(inputText);
+  it('does not search when the input is empty', async () => {
+    const { component, fixture } = await setupComponent(SearchRecipeComponent);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne((r) => r.url.endsWith('/random')).flush({ recipes: [] });
+    component.search({ detail: { value: '   ' } });
+    http.expectNone((r) => r.url.endsWith('/findByIngredients'));
   });
 
-  it('should handle empty search input', () => {
-    const inputText = '';
-    component.searchText = inputText;
-
-    component.search({ detail: { value: inputText } });
-
-    expect(apiService.getRecipes).not.toHaveBeenCalled();
-  });
-
-  it('should navigate to the recipe detail', () => {
-    const item = { id: 123, title: 'Chicken Recipe', image: 'chicken.jpg' };
-    const navigationExtras = { state: { data: item } };
-    const routerSpy = TestBed.inject(Router);
-    const routerNavigateSpy = spyOn(routerSpy, 'navigate');
+  it('goDetail navigates to the recipe detail page', async () => {
+    const { component } = await setupComponent(SearchRecipeComponent);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const item = { id: 7 };
     component.goDetail(item);
-    expect(routerNavigateSpy).toHaveBeenCalledWith(['/recipe-detail', item.id], navigationExtras);
+    expect(navigate).toHaveBeenCalledWith(['/recipe-detail', 7], { state: { data: item } });
   });
 });

@@ -1,36 +1,32 @@
-import { Component, Input, OnInit, ViewChild } from '@angular/core';
-import { initializeApp } from "firebase/app";
-import {getAuth, createUserWithEmailAndPassword, updateProfile, onAuthStateChanged} from "firebase/auth";
-import { environment } from 'src/environments/environment';
-import { Router} from '@angular/router';
-import type { IonInput } from '@ionic/angular';
-import { AlertController } from '@ionic/angular';
+import { ChangeDetectionStrategy, Component, ViewChild } from '@angular/core';
+import { Router } from '@angular/router';
+import type { IonInput } from '@ionic/angular/lazy';
+import { AlertController } from '@ionic/angular/lazy';
+import { AuthService, MIN_PASSWORD_LENGTH } from '../services/auth.service';
 
 @Component({
   selector: 'app-register-page',
   templateUrl: './register-page.component.html',
   styleUrls: ['./register-page.component.scss'],
+  standalone: false,
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
-export class RegisterPageComponent  implements OnInit {
+export class RegisterPageComponent {
 
-  @Input("register-name")
+  readonly minPasswordLength = MIN_PASSWORD_LENGTH;
   registerName : string = "";
   registerEmail: string = "";
   registerPasswd : string = "";
+  isSubmitting: boolean = false;
   @ViewChild('ionInputEl', { static: true }) ionInputEl!: IonInput;
   @ViewChild('ionInputE2', { static: true }) ionInputE2!: IonInput;
   @ViewChild('ionInputE3', { static: true }) ionInputE3!: IonInput;
-  constructor(private router: Router, private alertController: AlertController) { }
+  constructor(private router: Router, private alertController: AlertController, private authService: AuthService) { }
 
-  ionViewWillEnter(){
-    let uid = localStorage.getItem('user_login_uid');
-    if(uid){
+  async ionViewWillEnter(){
+    if (await this.authService.getCurrentUser()) {
       this.router.navigateByUrl("/");
     }
-  }
-  
-  ngOnInit() {
-    
   }
 
   onInputName(ev: any){
@@ -46,60 +42,34 @@ export class RegisterPageComponent  implements OnInit {
     this.ionInputE3.value = this.registerPasswd = value;
   }
 
-  register(){
-
-    const firebaseConfig = environment.firebaseConfig;
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth();
-
-    const registerUser = async () => {
-      try {
-        const userCredential = await createUserWithEmailAndPassword(
-          auth,
-          this.registerEmail,
-          this.registerPasswd
-        );
-        onAuthStateChanged(auth, (user) => {
-          if (user) {
-            // El usuario está autenticado
-            if(this.registerName == ""){
-              this.registerName = "Your Name";
-            }
-            updateProfile(user, {
-              displayName: this.registerName
-            }).then(() => {
-              // Profile created! (name added)
-              // ...
-            }).catch((error) => {
-              this.presentErrorRegister();
-              console.log("An error occurred while updating profile name: ", error);
-              // ...
-            });
-          } else {
-            // No hay usuario autenticado
-            console.log("No hay usuario autenticado.");
-          }
-        });
-        // El usuario se ha registrado exitosamente
-        this.router.navigateByUrl("/login");
-      } catch (error) {
-        // Ocurrió un error durante el registro
-        this.presentErrorRegister();
-        console.error("Error al registrar usuario:", error);
-      }
-    };
-    registerUser();
+  async register(){
+    if (this.isSubmitting) {
+      return;
+    }
+    if (this.registerPasswd.length < MIN_PASSWORD_LENGTH) {
+      this.presentErrorRegister(`The password must be at least ${MIN_PASSWORD_LENGTH} characters long`);
+      return;
+    }
+    this.isSubmitting = true;
+    try {
+      await this.authService.register(this.registerName, this.registerEmail, this.registerPasswd);
+      // Same behaviour as before: after registering, the user logs in.
+      await this.authService.logout();
+      this.registerPasswd = "";
+      this.ionInputE3.value = "";
+      this.router.navigateByUrl("/login");
+    } catch {
+      this.presentErrorRegister();
+    } finally {
+      this.isSubmitting = false;
+    }
   }
 
-  async presentErrorRegister() {
+  async presentErrorRegister(message: string = 'Please try again') {
     const alert = await this.alertController.create({
       header: 'Error trying to Register',
-      subHeader: 'Please try again',
-      buttons: [{
-        text: 'OK',
-        handler: () => {
-        },
-      },],
+      subHeader: message,
+      buttons: ['OK'],
     });
     await alert.present();
   }

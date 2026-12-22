@@ -15,7 +15,7 @@
       <ion-toolbar>
         <div class="web-center-container">
 
-          <ion-searchbar id="mySearchBar" (ionChange)="search($event)"
+          <ion-searchbar id="mySearchBar" maxlength="200" (ionChange)="search($event)"
             placeholder="chicken, cheese, milk, etc"></ion-searchbar>
         </div>
       </ion-toolbar>
@@ -27,7 +27,7 @@
 
     <ion-list *ngIf="existResult">
       <ion-card *ngFor="let item of recipes" (click)="goDetail(item)">
-        <ion-img *ngIf="item.image!= ''" src={{item.image}} alt="Imagen"></ion-img>
+        <ion-img *ngIf="item.image!== ''" src={{item.image}} alt="Imagen"></ion-img>
         <ion-card-header>
           <ion-card-title>{{item.title}}</ion-card-title>
         </ion-card-header>

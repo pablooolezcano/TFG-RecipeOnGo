@@ -7,7 +7,7 @@
 <ion-content>
   <div class="web-center-container">
     <div *ngFor="let item of shoppingList">
-      <ion-card *ngIf="item != ''">
+      <ion-card *ngIf="item !== ''">
         <ion-item lines="none">
           <ion-card-title color="medium">{{item}}</ion-card-title>
           <ion-icon name="close-outline" size="large" slot="end" (click)="deleteListItem(item)"></ion-icon>

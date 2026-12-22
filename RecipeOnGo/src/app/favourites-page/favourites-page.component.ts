@@ -1,78 +1,72 @@
-import { Component, OnInit } from '@angular/core';
-import { getFirestore, doc, getDoc, updateDoc } from "firebase/firestore";
-import { environment } from 'src/environments/environment';
-import { initializeApp } from "firebase/app";
-import { SpooncularApiService } from '../services/spooncular-api.service';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { Router, NavigationExtras } from '@angular/router';
-import { AlertController } from '@ionic/angular';
+import { AlertController } from '@ionic/angular/lazy';
+import { SpooncularApiService } from '../services/spooncular-api.service';
+import { AuthService } from '../services/auth.service';
+import { UserDataService } from '../services/user-data.service';
+
 @Component({
   selector: 'app-favourites-page',
   templateUrl: './favourites-page.component.html',
   styleUrls: ['./favourites-page.component.scss'],
+  standalone: false,
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
-export class FavouritesPageComponent implements OnInit {
+export class FavouritesPageComponent {
 
-  user_uid: string | null = "";
-  favouritesIdsList: Array<any> = [];
+  favouritesIdsList: number[] = [];
   favouriteRecipes: any = [];
   public alertButtons = [
     {
       text: 'Cancel',
       role: 'cancel',
-      handler: () => {
-        console.log('Alert canceled');
-      },
     },
     {
       text: 'Yes',
       role: 'confirm',
       handler: () => {
-        console.log('Alert confirmed');
         this.deleteFavList();
       },
     },
   ];
-  constructor(private apiService: SpooncularApiService, private router: Router, private alertController: AlertController) { }
+  constructor(private apiService: SpooncularApiService, private router: Router, private alertController: AlertController,
+    private authService: AuthService, private userData: UserDataService) { }
 
-  ionViewWillEnter() {
-    this.user_uid = localStorage.getItem('user_login_uid');
-    this.getFireDatabaseDoc();
-
-    if (!this.user_uid) {
+  async ionViewWillEnter() {
+    const user = await this.authService.getCurrentUser();
+    if (!user) {
+      this.favouritesIdsList = [];
+      this.favouriteRecipes = [];
       this.presentNotLoginAlert();
+      return;
     }
-  }
-  ngOnInit() {
-    const firebaseConfig = environment.firebaseConfig;
-    const app = initializeApp(firebaseConfig);
+    await this.getFireDatabaseDoc();
   }
 
   async getFireDatabaseDoc() {
-    const db = getFirestore();
-    const docRef = doc(db, "favourites", "" + this.user_uid);
-
     try {
-      const docSnap = await getDoc(docRef);
-      if (docSnap.exists()) {
-        this.favouritesIdsList = docSnap.data()['ids'];
-      }
+      this.favouritesIdsList = await this.userData.getFavourites();
     } catch (error) {
       this.presentErrorGetFirebaseData();
-      console.log(error)
+      console.error(error);
     }
     this.favouriteRecipes = [];
+    if (this.favouritesIdsList.length === 0) {
+      return;
+    }
 
-    this.apiService.getFavouriteRecipes(this.favouritesIdsList.toString()).subscribe(
-      (response) => {
+    this.apiService.getFavouriteRecipes(this.favouritesIdsList.toString()).subscribe({
+      next: (response) => {
         this.favouriteRecipes = response;
       },
-      (error) => {
+      error: (error) => {
         if (error.status == 402) {
           this.presentErrorMaxQueries();
         } else {
           this.presentUnexpectedError();
         }
-      });
+      },
+    });
   }
   goDetail(item: any) {
     const navigationExtras: NavigationExtras = {
@@ -87,18 +81,15 @@ export class FavouritesPageComponent implements OnInit {
     this.router.navigateByUrl("/search-recipe");
   }
 
-  deleteFavList() {
-    const firebaseConfig = environment.firebaseConfig;
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-
-    const docRef = doc(db, "favourites", "" + this.user_uid);
+  async deleteFavList() {
     this.favouritesIdsList = [];
     this.favouriteRecipes = [];
-    const data = {
-      "ids": this.favouritesIdsList
+    try {
+      await this.userData.setFavourites([]);
+    } catch (error) {
+      this.presentErrorGetFirebaseData();
+      console.error(error);
     }
-    updateDoc(docRef, data)
   }
 
   async presentNotLoginAlert() {
@@ -131,11 +122,7 @@ export class FavouritesPageComponent implements OnInit {
       header: 'Data access error',
       subHeader: 'An error has occurred while accessing your data in the database',
       message: 'check internet connection',
-      buttons: [{
-        text: 'OK',
-        handler: () => {
-        },
-      },],
+      buttons: ['OK'],
     });
     await alert.present();
   }
@@ -156,11 +143,7 @@ export class FavouritesPageComponent implements OnInit {
     const alert = await this.alertController.create({
       header: 'An unexpected error has occurred',
       subHeader: 'Please check your Internet connection and try again.',
-      buttons: [{
-        text: 'OK',
-        handler: () => {
-        },
-      },],
+      buttons: ['OK'],
     });
     await alert.present();
   }

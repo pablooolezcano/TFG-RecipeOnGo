@@ -1,44 +1,79 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { environment } from '../../environments/environment';
+
+const API_URL = 'https://api.spoonacular.com/recipes';
+const MAX_QUERY_LENGTH = 200;
 
 @Injectable({
   providedIn: 'root'
 })
 export class SpooncularApiService {
 
-  apiKey: string = '15b9af73d0d44a19b7cc19073dfcf8a9';
   constructor(private http: HttpClient) { }
 
   // recipes by ingredients:
   getRecipes(ingredients: string): Observable<any> {
-    const url = 'https://api.spoonacular.com/recipes/findByIngredients?apiKey=15b9af73d0d44a19b7cc19073dfcf8a9&ingredients='+ ingredients + '&number=8';
-    return this.http.get(url);
+    return this.get('/findByIngredients', { ingredients: SpooncularApiService.text(ingredients), number: 8 });
   }
 
-  getOneRecipeInfo(id: number){
-    const url = 'https://api.spoonacular.com/recipes/' + id +'/information?apiKey=15b9af73d0d44a19b7cc19073dfcf8a9';
-    return this.http.get(url);
+  getOneRecipeInfo(id: number): Observable<any> {
+    return this.get(`/${SpooncularApiService.recipeId(id)}/information`);
   }
+
   //Get Analyzed Recipe Instructions
-  getRecipeIntructions(id: number){
-    const url = 'https://api.spoonacular.com/recipes/' + id + '/analyzedInstructions?apiKey=15b9af73d0d44a19b7cc19073dfcf8a9';
-    return this.http.get(url);
+  getRecipeIntructions(id: number): Observable<any> {
+    return this.get(`/${SpooncularApiService.recipeId(id)}/analyzedInstructions`);
   }
 
-  getFavouriteRecipes(ids: string){
-    const url = 'https://api.spoonacular.com/recipes/informationBulk?apiKey=15b9af73d0d44a19b7cc19073dfcf8a9&ids=' + ids;
-    return this.http.get(url);
+  getFavouriteRecipes(ids: string): Observable<any> {
+    const cleanIds = ids.split(',').map((id) => id.trim()).filter((id) => /^\d+$/.test(id)).join(',');
+    return this.get('/informationBulk', { ids: cleanIds });
   }
 
-  getRandomRecipes(){
-    const url = 'https://api.spoonacular.com/recipes/random?apiKey=15b9af73d0d44a19b7cc19073dfcf8a9&number=4'
-    return this.http.get(url);
+  getRandomRecipes(): Observable<any> {
+    return this.get('/random', { number: 4 });
   }
 
-  getAdvanceQueryRecipes(includedIngredients: string, excludedIngredients: string, intolerances: string, minCalories: number, maxCalories: number, maxFat: number, minProtein: number){
-    const url = 'https://api.spoonacular.com/recipes/complexSearch?apiKey=15b9af73d0d44a19b7cc19073dfcf8a9&includeIngredients=' + includedIngredients + '&excludeIngredients=' + excludedIngredients + 
-    '&intolerances=' + intolerances + '&maxCalories=' + maxCalories + '&minCalories=' + minCalories + '&maxFat=' + maxFat + '&minProtein=' + minProtein + '&number=4&addRecipeInformation=true';
-    return this.http.get(url);
+  getAdvanceQueryRecipes(includedIngredients: string, excludedIngredients: string, intolerances: string, minCalories: number, maxCalories: number, maxFat: number, minProtein: number): Observable<any> {
+    return this.get('/complexSearch', {
+      includeIngredients: SpooncularApiService.text(includedIngredients),
+      excludeIngredients: SpooncularApiService.text(excludedIngredients),
+      intolerances: SpooncularApiService.text(intolerances),
+      maxCalories: SpooncularApiService.num(maxCalories),
+      minCalories: SpooncularApiService.num(minCalories),
+      maxFat: SpooncularApiService.num(maxFat),
+      minProtein: SpooncularApiService.num(minProtein),
+      number: 4,
+      addRecipeInformation: true,
+    });
+  }
+
+  /**
+   * Query parameters are always URL-encoded through HttpParams. Before, user
+   * input was concatenated into the URL, so a search such as
+   * "rice&number=100" could inject extra parameters.
+   */
+  private get(path: string, params: Record<string, string | number | boolean> = {}): Observable<any> {
+    const httpParams = new HttpParams({ fromObject: { ...params, apiKey: environment.spoonacularApiKey } });
+    return this.http.get(API_URL + path, { params: httpParams });
+  }
+
+  private static text(value: unknown): string {
+    return String(value ?? '').trim().slice(0, MAX_QUERY_LENGTH);
+  }
+
+  private static num(value: unknown): number {
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 ? Math.min(n, 100000) : 0;
+  }
+
+  private static recipeId(id: unknown): number {
+    const n = Number(id);
+    if (!Number.isInteger(n) || n <= 0) {
+      throw new Error('Invalid recipe id');
+    }
+    return n;
   }
 }

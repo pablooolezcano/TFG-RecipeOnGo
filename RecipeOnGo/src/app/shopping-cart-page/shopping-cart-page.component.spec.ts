@@ -1,59 +1,40 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
-import { IonicModule } from '@ionic/angular';
-import { AlertController } from '@ionic/angular';
-import { Router } from '@angular/router';
-import { of } from 'rxjs';
 import { ShoppingCartPageComponent } from './shopping-cart-page.component';
+import { setupComponent, TEST_USER } from '../../testing/test-helpers';
 
 describe('ShoppingCartPageComponent', () => {
-  let component: ShoppingCartPageComponent;
-  let fixture: ComponentFixture<ShoppingCartPageComponent>;
-  let alertController: AlertController;
-  let router: Router;
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
-      declarations: [ ShoppingCartPageComponent ],
-      imports: [IonicModule.forRoot()]
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(ShoppingCartPageComponent);
-    component = fixture.componentInstance;
-    alertController = TestBed.inject(AlertController);
-    router = TestBed.inject(Router);
+  it('should create', async () => {
+    const { component, fixture } = await setupComponent(ShoppingCartPageComponent);
     fixture.detectChanges();
-  }));
-
-  it('should create', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should handle input text', () => {
-    const inputValue = 'testInput';
-    component.onInputText({ target: { value: inputValue } });
-    expect(component.inputText).toBe(inputValue);
+  it('adds a trimmed item to the list', async () => {
+    const { component, fixture, userData } = await setupComponent(ShoppingCartPageComponent, { user: TEST_USER });
+    fixture.detectChanges();
+    userData.getShoppingList.mockResolvedValueOnce(['milk']);
+    await component.ionViewWillEnter();
+    component.inputText = '  rice  ';
+    await component.add_to_database();
+    expect(userData.setShoppingList).toHaveBeenCalledWith(['milk', 'rice']);
+    expect(component.shoppingList).toEqual(['milk', 'rice']);
   });
 
-  it('should add item to shopping list', () => {
-    const inputValue = 'testItem';
-    component.inputText = inputValue;
-
-    const setDocSpy = spyOn(component, 'add_to_database').and.callFake(async () => {
-      component.shoppingList.push(inputValue);
-    });
-
-    component.add_to_database();
-
-    expect(setDocSpy).toHaveBeenCalledWith();
-    expect(component.shoppingList).toContain(inputValue);
+  it('does not write anything when not logged in', async () => {
+    const { component, fixture, userData } = await setupComponent(ShoppingCartPageComponent);
+    fixture.detectChanges();
+    await component.ionViewWillEnter();
+    component.inputText = 'rice';
+    await component.add_to_database();
+    expect(userData.setShoppingList).not.toHaveBeenCalled();
   });
 
-  it('should delete shopping list', () => {
-
-    const deleteListSpy = spyOn(component, 'deleteList').and.callFake(async () => {
-    });
-
-    component.deleteList();
-    expect(deleteListSpy).toHaveBeenCalledWith();
-    expect(component.shoppingList).toEqual([""]);
+  it('deletes one item and the whole list', async () => {
+    const { component, fixture, userData } = await setupComponent(ShoppingCartPageComponent, { user: TEST_USER });
+    fixture.detectChanges();
+    component.shoppingList = ['milk', 'rice'];
+    await component.deleteListItem('milk');
+    expect(userData.setShoppingList).toHaveBeenLastCalledWith(['rice']);
+    await component.deleteList();
+    expect(userData.setShoppingList).toHaveBeenLastCalledWith([]);
   });
 });

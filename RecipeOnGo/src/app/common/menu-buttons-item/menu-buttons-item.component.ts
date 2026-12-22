@@ -1,9 +1,11 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
 import { Device } from '@capacitor/device';
 @Component({
   selector: 'app-menu-buttons-item',
   templateUrl: './menu-buttons-item.component.html',
   styleUrls: ['./menu-buttons-item.component.scss'],
+  standalone: false,
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class MenuButtonsItemComponent  implements OnInit {
 

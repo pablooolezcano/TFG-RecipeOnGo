@@ -1,23 +1,24 @@
-import { Component, OnInit } from '@angular/core';
-import { Router} from '@angular/router';
-import {getAuth, reauthenticateWithCredential, EmailAuthProvider, onAuthStateChanged, deleteUser, updateProfile, updateEmail, updatePassword} from "firebase/auth";
-import { getFirestore, doc, deleteDoc } from "firebase/firestore";
-import { initializeApp } from "firebase/app";
-import { environment } from 'src/environments/environment';
-import { AlertController } from '@ionic/angular';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { Router } from '@angular/router';
+import { AlertController } from '@ionic/angular/lazy';
+import { AuthService, MAX_NAME_LENGTH, MIN_PASSWORD_LENGTH } from '../services/auth.service';
+import { UserDataService } from '../services/user-data.service';
+
+type PendingAction = 'email' | 'password' | 'delete';
+
 @Component({
   selector: 'app-profile-page',
   templateUrl: './profile-page.component.html',
   styleUrls: ['./profile-page.component.scss'],
+  standalone: false,
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
-export class ProfilePageComponent  implements OnInit {
+export class ProfilePageComponent {
 
   public alertButtons1 = [
     {
       text: 'Cancel',
       role: 'cancel',
-      handler: () => {
-      },
     },
     {
       text: 'Yes',
@@ -31,277 +32,171 @@ export class ProfilePageComponent  implements OnInit {
     {
       text: 'Cancel',
       role: 'cancel',
-      handler: () => {
-      },
     },
     {
       text: 'Yes',
       role: 'confirm',
       handler: () => {
-        this.deleteAccount();
+        // Deleting the account is destructive: confirm the user's identity first.
+        this.presentReAuthAlert('delete');
       },
     },
   ];
-  user_uid : string | null = "";
-  currentUser : any;
   userName : string | null = "";
   userEmail: string | null = "";
   toastMessage: string = "";
-  changeEmail: boolean = false;
-  changePasswd: boolean = false;
 
-  constructor(private router: Router, private alertController: AlertController) { }
+  constructor(private router: Router, private alertController: AlertController, private authService: AuthService, private userData: UserDataService) { }
 
-  ionViewWillEnter(){
-    if(localStorage.getItem('user_login_uid') != null){
-      this.user_uid = localStorage.getItem('user_login_uid');
-      const firebaseConfig = environment.firebaseConfig;
-      const app = initializeApp(firebaseConfig);
-      const auth = getAuth();
-      this.getActualFirebaseUser(auth);
-    }
-    if(!localStorage.getItem('user_login_uid')){
+  async ionViewWillEnter(){
+    const user = await this.authService.getCurrentUser();
+    if (user) {
+      this.userEmail = user.email;
+      this.userName = user.displayName;
+    } else {
+      this.userEmail = "";
+      this.userName = "";
       this.presentNotLoginAlert();
     }
   }
-  ngOnInit() {}
 
-  logOut(){
-    localStorage.removeItem('user_login_uid');
-    this.userEmail = "";
-    this.userName = "";
-    this.router.navigateByUrl("/home");
-  }
-
-  getActualFirebaseUser(auth: any){
-    onAuthStateChanged(auth, (user) => {
-      if (user) {
-        // El usuario está autenticado
-        this.currentUser = user;
-        this.userEmail = user.email;
-        this.userName = user.displayName;
-      } else {
-        // No hay usuario autenticado
-        console.log("No hay usuario autenticado.");
-      }
-    });
-  }
-
-  deleteAccount(){
-    const firebaseConfig = environment.firebaseConfig;
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth();
-    onAuthStateChanged(auth, (user) => {
-      if (user) {
-        // El usuario está autenticado
-        deleteUserFirebase(user);
-        deleteUserDataFromFire(user.uid);
-        this.router.navigateByUrl("/");
-      } else {
-        // No hay usuario autenticado
-        console.log("No hay usuario autenticado.");
-      }
-    });
-
-    const deleteUserDataFromFire = async (uid: string) => {
-      try {
-        const db = getFirestore();
-        await deleteDoc(doc(db, "favourites", "" + this.user_uid));
-        await deleteDoc(doc(db, "shopping-lists", "" + this.user_uid));
-      } catch (error) {
-        console.log(error);
-        this.presentErrorDeletingAccount();
-      }
-    };
-
-    const deleteUserFirebase = async (user: any) => {
-      try {
-        await deleteUser(user);
-        localStorage.removeItem('user_login_uid');
-        
-      } catch (error) {
-        // Ocurrió un error durante el inicio de sesión
-        console.error("Error al iniciar sesión:", error);
-        this.presentErrorDeletingAccount();
-      }
-    };
-  }
-  
-  updateFirebaseUserName(data: Array<string>){
-    const firebaseConfig = environment.firebaseConfig;
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth();
-
-    if(data[0] != ''){
-      this.toastMessage = "user name";
-      updateProfile(this.currentUser, {
-            displayName: data[0]
-          }).then(() => {
-            this.presentSuccessUpdateToast();
-          }).catch((error) => {
-            console.log("An error occurred while updating profile name: ", error);
-            this.presentErrorChangeData();
-          });
+  async logOut(){
+    try {
+      await this.authService.logout();
+    } finally {
+      this.userEmail = "";
+      this.userName = "";
+      this.router.navigateByUrl("/home");
     }
   }
-  updateFirebaseUserEmail(data: Array<string>){
-    const firebaseConfig = environment.firebaseConfig;
 
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth();
-    if (data[0] != '') {
-      onAuthStateChanged(auth, (user) => {
-        this.toastMessage = "email";
-        if (user) {
-          // El usuario está autenticado
-          updateEmail(user, data[0]).then(() => {
-            this.presentSuccessUpdateToast();
-          }).catch((error) => {
-            console.log("An error occurred while updating email: ", error);
-            this.presentErrorChangeData();
-          });
-        } else {
-          // No hay usuario autenticado
-          console.log("No hay usuario autenticado.");
-        }
-      });
+  async deleteAccount(){
+    this.toastMessage = "account";
+    try {
+      // Delete the data first, while the user is still authenticated and the
+      // Firestore rules allow it, then delete the Firebase user.
+      await this.userData.deleteAllUserData();
+      await this.authService.deleteAccount();
+      this.userEmail = "";
+      this.userName = "";
+      this.router.navigateByUrl("/");
+    } catch (error) {
+      console.error('Error deleting account', error);
+      this.presentErrorDeletingAccount();
     }
   }
-  changePassword(data: string){
-    const firebaseConfig = environment.firebaseConfig;
 
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth();
-
-    onAuthStateChanged(auth, (user) => {
-      this.toastMessage = "password";
-      if (user) {
-        // El usuario está autenticado
-        updatePassword(user, data).then(() => {
-          this.presentSuccessUpdateToast();
-        }).catch((error) => {
-          // An error ocurred
-          console.log(error);
-          this.presentErrorChangeData();
-        });
-      } else {
-        // No hay usuario autenticado
-        console.log("No hay usuario autenticado.");
-      }
-    });
+  async updateFirebaseUserName(data: Array<string>){
+    const name = AuthService.sanitizeName(data[0]);
+    if (name === '') {
+      return;
+    }
+    this.toastMessage = "user name";
+    try {
+      await this.authService.updateName(name);
+      this.presentSuccessUpdateToast();
+    } catch (error) {
+      console.error('Error updating profile name', error);
+      this.presentErrorChangeData();
+    }
   }
 
-  async reAuthenticateUser(data: Array<string>){
-    const firebaseConfig = environment.firebaseConfig;
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth();
-
-    const credential = EmailAuthProvider.credential(data[0], data[1]);
-
-    onAuthStateChanged(auth, (user) => {
-      if (user) {
-        // El usuario está autenticado
-        reauthenticateWithCredential(user, credential).then(() => {
-          // User re-authenticated.
-          if(this.changeEmail == true){
-            this.changeEmail = false;
-            this.presentChangeEmailAlert();
-          } else if(this.changePasswd == true){
-            this.changePasswd = false;
-            this.presentChangePasswdAlert();
-          }
-          
-        }).catch((error) => {
-          this.presentErrorAuthenticate();
-        });
-      } else {
-        // No hay usuario autenticado
-        console.log("No hay usuario autenticado.");
-      }
-    });
+  async updateFirebaseUserEmail(data: Array<string>){
+    const email = (data[0] ?? '').trim();
+    if (email === '') {
+      return;
+    }
+    this.toastMessage = "email";
+    try {
+      await this.authService.requestEmailChange(email);
+      this.presentEmailVerificationSent(email);
+    } catch (error) {
+      console.error('Error updating email', error);
+      this.presentErrorChangeData();
+    }
   }
-  async presentReAuthEmailAlert() {
+
+  async changePassword(newPassword: string){
+    this.toastMessage = "password";
+    if ((newPassword ?? '').length < MIN_PASSWORD_LENGTH) {
+      this.presentErrorChangeData(`The password must be at least ${MIN_PASSWORD_LENGTH} characters long`);
+      return;
+    }
+    try {
+      await this.authService.changePassword(newPassword);
+      this.presentSuccessUpdateToast();
+    } catch (error) {
+      console.error('Error updating password', error);
+      this.presentErrorChangeData();
+    }
+  }
+
+  async reAuthenticateUser(password: string, action: PendingAction){
+    try {
+      await this.authService.reauthenticate(password ?? '');
+    } catch {
+      this.presentErrorAuthenticate();
+      return;
+    }
+    if (action === 'email') {
+      this.presentChangeEmailAlert();
+    } else if (action === 'password') {
+      this.presentChangePasswdAlert();
+    } else {
+      this.deleteAccount();
+    }
+  }
+
+  presentReAuthEmailAlert() {
+    return this.presentReAuthAlert('email');
+  }
+
+  presentReAuthPasswordAlert() {
+    return this.presentReAuthAlert('password');
+  }
+
+  async presentReAuthAlert(action: PendingAction) {
+    const reasons: Record<PendingAction, string> = {
+      email: 'In order to be able to modify your email',
+      password: 'In order to be able to modify your password',
+      delete: 'In order to be able to delete your account',
+    };
     const alert = await this.alertController.create({
-      header: "Please enter your credentials",
-      subHeader: "In order to be able to modify your email",
+      header: "Please enter your password",
+      subHeader: reasons[action],
       buttons: [
         {
           text: 'Cancel',
           role: 'cancel',
-          handler: () => {
-          },
         },
         {
           text: 'Authenticate',
           role: 'confirm',
           handler: (data) => {
-            this.changeEmail = true;
-            this.reAuthenticateUser(data);
+            this.reAuthenticateUser(data[0], action);
           },
         },
       ],
       inputs: [
         {
-          label: 'Email',
-          type: 'email',
-          placeholder: 'enter your email',
-        },
-        {
           label: 'Password',
           type: 'password',
           placeholder: 'enter your password',
+          attributes: { autocomplete: 'current-password', maxlength: 128 },
         },
       ]
     });
     await alert.present();
   }
-  async presentReAuthPasswordAlert() {
-    const alert = await this.alertController.create({
-      header: "Please enter your credentials",
-      subHeader: "In order to be able to modify your password",
-      buttons: [
-        {
-          text: 'Cancel',
-          role: 'cancel',
-          handler: () => {
-          },
-        },
-        {
-          text: 'Authenticate',
-          role: 'confirm',
-          handler: (data) => {
-            this.changePasswd = true;
-            this.reAuthenticateUser(data);
-          },
-        },
-      ],
-      inputs: [
-        {
-          label: 'Email',
-          type: 'email',
-          placeholder: 'enter your email',
-        },
-        {
-          label: 'Password',
-          type: 'password',
-          placeholder: 'enter your password',
-        },
-      ]
-    });
-    await alert.present();
-  }
+
   async presentChangePasswdAlert() {
     const alert = await this.alertController.create({
       header: "Please enter your new password",
+      subHeader: `Minimum ${MIN_PASSWORD_LENGTH} characters`,
       buttons: [
         {
           text: 'Cancel',
           role: 'cancel',
-          handler: () => {
-          },
         },
         {
           text: 'Change Password',
@@ -315,6 +210,7 @@ export class ProfilePageComponent  implements OnInit {
         {
           type: 'password',
           placeholder: 'New Password',
+          attributes: { autocomplete: 'new-password', minlength: MIN_PASSWORD_LENGTH, maxlength: 128 },
         },
       ]
     });
@@ -327,8 +223,6 @@ export class ProfilePageComponent  implements OnInit {
         {
           text: 'Cancel',
           role: 'cancel',
-          handler: () => {
-          },
         },
         {
           text: 'Update profile name',
@@ -340,8 +234,9 @@ export class ProfilePageComponent  implements OnInit {
       ],
       inputs: [
         {
-          placeholder: "" + this.userName,
-          value: "" + this.userName
+          placeholder: "" + (this.userName ?? ""),
+          value: "" + (this.userName ?? ""),
+          attributes: { maxlength: MAX_NAME_LENGTH },
         },
       ]
     });
@@ -354,8 +249,6 @@ export class ProfilePageComponent  implements OnInit {
         {
           text: 'Cancel',
           role: 'cancel',
-          handler: () => {
-          },
         },
         {
           text: 'Update profile email',
@@ -368,10 +261,10 @@ export class ProfilePageComponent  implements OnInit {
       inputs: [
         {
           type: 'email',
-          placeholder: "" + this.userEmail,
-          value: "" + this.userEmail
+          placeholder: "" + (this.userEmail ?? ""),
+          value: "" + (this.userEmail ?? ""),
+          attributes: { autocomplete: 'email', maxlength: 254 },
         },
-
       ]
     });
     await alert.present();
@@ -389,6 +282,16 @@ export class ProfilePageComponent  implements OnInit {
           }
         },
       },],
+    });
+    await alert.present();
+  }
+
+  async presentEmailVerificationSent(email: string) {
+    const alert = await this.alertController.create({
+      header: 'Check your inbox',
+      subHeader: 'We have sent a verification link to ' + email,
+      message: 'Your email will be changed once you confirm it. You will need to log in again afterwards.',
+      buttons: ['OK'],
     });
     await alert.present();
   }
@@ -417,24 +320,16 @@ export class ProfilePageComponent  implements OnInit {
   async presentErrorAuthenticate() {
     const alert = await this.alertController.create({
       header: 'Error trying to Authenticate',
-      subHeader: 'Wrong email or password',
-      buttons: [{
-        text: 'OK',
-        handler: () => {
-        },
-      },],
+      subHeader: 'Wrong password',
+      buttons: ['OK'],
     });
     await alert.present();
   }
-  async presentErrorChangeData() {
+  async presentErrorChangeData(message: string = 'Please try again') {
     const alert = await this.alertController.create({
       header: 'An Error ocurred trying to change your ' + this.toastMessage,
-      subHeader: 'Please try again',
-      buttons: [{
-        text: 'OK',
-        handler: () => {
-        },
-      },],
+      subHeader: message,
+      buttons: ['OK'],
     });
     await alert.present();
   }
@@ -442,11 +337,7 @@ export class ProfilePageComponent  implements OnInit {
     const alert = await this.alertController.create({
       header: 'An Error ocurred trying to delete your account and your associate data',
       subHeader: 'Please try again',
-      buttons: [{
-        text: 'OK',
-        handler: () => {
-        },
-      },],
+      buttons: ['OK'],
     });
     await alert.present();
   }

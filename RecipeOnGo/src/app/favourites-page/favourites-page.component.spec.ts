@@ -1,99 +1,46 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
-import { IonicModule } from '@ionic/angular';
-import { HttpClientTestingModule } from '@angular/common/http/testing';
-import { FavouritesPageComponent } from './favourites-page.component';
 import { Router } from '@angular/router';
+import { TestBed } from '@angular/core/testing';
+import { HttpTestingController } from '@angular/common/http/testing';
+import { FavouritesPageComponent } from './favourites-page.component';
+import { setupComponent, TEST_USER } from '../../testing/test-helpers';
 
 describe('FavouritesPageComponent', () => {
-  let component: FavouritesPageComponent;
-  let fixture: ComponentFixture<FavouritesPageComponent>;
-  let router: Router;
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
-      declarations: [ FavouritesPageComponent ],
-      imports: [IonicModule.forRoot(), HttpClientTestingModule]
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(FavouritesPageComponent);
-    component = fixture.componentInstance;
-    router = TestBed.inject(Router);
+  it('should create', async () => {
+    const { component, fixture } = await setupComponent(FavouritesPageComponent);
     fixture.detectChanges();
-  }));
-
-  it('should create', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should handle goDetail', () => {
-    const recipe = { id: 1, name: 'Recipe 1' };
-    const navigationExtras = { state: { data: recipe } };
-    const navigateSpy = spyOn(router, 'navigate').and.returnValue(Promise.resolve(true));
+  it('asks to log in when there is no session', async () => {
+    const { component, alertController, userData } = await setupComponent(FavouritesPageComponent);
+    await component.ionViewWillEnter();
+    expect(userData.getFavourites).not.toHaveBeenCalled();
+    expect(alertController.create).toHaveBeenCalled();
+  });
 
+  it('loads favourites of the authenticated user', async () => {
+    const { component, userData } = await setupComponent(FavouritesPageComponent, { user: TEST_USER });
+    userData.getFavourites.mockResolvedValueOnce([1, 2]);
+    await component.ionViewWillEnter();
+    const req = TestBed.inject(HttpTestingController).expectOne((r) => r.url.endsWith('/informationBulk'));
+    expect(req.request.params.get('ids')).toBe('1,2');
+    req.flush([{ id: 1 }, { id: 2 }]);
+    expect(component.favouriteRecipes.length).toBe(2);
+  });
+
+  it('goDetail navigates to the recipe detail page', async () => {
+    const { component } = await setupComponent(FavouritesPageComponent);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const recipe = { id: 123 };
     component.goDetail(recipe);
-
-    expect(navigateSpy).toHaveBeenCalledWith(['/recipe-detail', recipe.id], navigationExtras);
+    expect(navigate).toHaveBeenCalledWith(['/recipe-detail', 123], { state: { data: recipe } });
   });
 
-  it('should handle goToSearch', () => {
-    const navigateSpy = spyOn(router, 'navigateByUrl').and.returnValue(Promise.resolve(true));
-
-    component.goToSearch();
-
-    expect(navigateSpy).toHaveBeenCalledWith('/search-recipe');
-  });
-
-  it('should handle getFireDatabaseDoc', async () => {
-    const user_uid = 'testUid';
-    const idsList = [1, 2, 3];
-    spyOn(localStorage, 'getItem').and.returnValue(user_uid);
-    spyOn(component, 'presentErrorMaxQueries');
-    spyOn(component, 'presentUnexpectedError');
-
-    const getFavsListSpy = spyOn(component, 'getFireDatabaseDoc').and.callFake(async () => {});
-
-    component.ionViewWillEnter();
-
-    expect(component.user_uid).toBe(user_uid);
-    expect(component.getFireDatabaseDoc).toHaveBeenCalled();
-    expect(component.presentErrorMaxQueries).not.toHaveBeenCalled();
-    expect(component.presentUnexpectedError).not.toHaveBeenCalled();
-  });
-
-  it('should handle deleteFavList', async () => {
-    const user_uid = 'testUid';
-    const idsList = [1, 2, 3];
-    spyOn(localStorage, 'getItem').and.returnValue(user_uid);
-    spyOn(component, 'getFireDatabaseDoc').and.callThrough();
-    //const deleteFavListSpy = spyOn(component, 'deleteFavList').and.callThrough();
-
-    const deleteFavListSpy = spyOn(component, 'deleteFavList').and.callFake(async () => {
-      component.favouritesIdsList = [];
-      component.favouriteRecipes = [];
-    });
-
-    component.deleteFavList();
-
-    expect(deleteFavListSpy).toHaveBeenCalledWith();
+  it('deleteFavList clears the list', async () => {
+    const { component, userData } = await setupComponent(FavouritesPageComponent, { user: TEST_USER });
+    component.favouritesIdsList = [1];
+    await component.deleteFavList();
+    expect(userData.setFavourites).toHaveBeenCalledWith([]);
     expect(component.favouritesIdsList).toEqual([]);
-    expect(component.favouriteRecipes).toEqual([]);
   });
-
-  // it('should handle getFireDatabaseDoc with 402 status error', async () => {
-  //   const user_uid = 'testUid';
-  //   const idsList = [1, 2, 3];
-  //   spyOn(localStorage, 'getItem').and.returnValue(user_uid);
-  //   //spyOn(component, 'getFireDatabaseDoc').and.callThrough();
-  //   spyOn(component, 'presentErrorMaxQueries');
-  //   spyOn(component, 'presentUnexpectedError');
-
-  //   spyOn(component, 'getFireDatabaseDoc').and.throwError('402');
-
-  //   component.ionViewWillEnter();
-
-  //   expect(component.user_uid).toBe(user_uid);
-  //   expect(component.getFireDatabaseDoc).toHaveBeenCalled();
-  //   expect(component.favouritesIdsList).toEqual(idsList);
-  //   //expect(component.presentErrorMaxQueries).toHaveBeenCalled();
-  //   expect(component.presentUnexpectedError).not.toHaveBeenCalled();
-  // });
 });

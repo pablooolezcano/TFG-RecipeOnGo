@@ -1,38 +1,42 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
-import { IonicModule } from '@ionic/angular';
-
+import { Router } from '@angular/router';
+import { TestBed } from '@angular/core/testing';
 import { LoginPageComponent } from './login-page.component';
+import { setupComponent, TEST_USER } from '../../testing/test-helpers';
 
 describe('LoginPageComponent', () => {
-  let component: LoginPageComponent;
-  let fixture: ComponentFixture<LoginPageComponent>;
-
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
-      declarations: [ LoginPageComponent ],
-      imports: [IonicModule.forRoot()]
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(LoginPageComponent);
-    component = fixture.componentInstance;
+  it('should create', async () => {
+    const { component, fixture } = await setupComponent(LoginPageComponent);
     fixture.detectChanges();
-  }));
-
-  it('should create', () => {
     expect(component).toBeTruthy();
   });
-  
-  it('should set loginEmail when input email changes', () => {
-    const inputEmail = 'john@example.com';
-    const event = { target: { value: inputEmail } };
-    component.onInputEmail(event);
-    expect(component.loginEmail).toBe(inputEmail);
+
+  it('logs in through AuthService and clears the password', async () => {
+    const { component, fixture, auth } = await setupComponent(LoginPageComponent);
+    fixture.detectChanges();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    component.loginEmail = 'user@example.com';
+    component.loginPasswd = 'secret-password';
+    await component.login();
+    expect(auth.login).toHaveBeenCalledWith('user@example.com', 'secret-password');
+    expect(component.loginPasswd).toBe('');
+    expect(navigate).toHaveBeenCalledWith('/');
   });
 
-  it('should set loginPasswd when input password changes', () => {
-    const inputPassword = 'secretPassword';
-    const event = { target: { value: inputPassword } };
-    component.onInputPassword(event);
-    expect(component.loginPasswd).toBe(inputPassword);
+  it('shows a generic error when the login fails', async () => {
+    const { component, fixture, auth, alertController } = await setupComponent(LoginPageComponent);
+    fixture.detectChanges();
+    auth.login.mockRejectedValueOnce(new Error('auth/user-not-found'));
+    component.loginEmail = 'user@example.com';
+    component.loginPasswd = 'wrong';
+    await component.login();
+    expect(alertController.create).toHaveBeenCalledWith(expect.objectContaining({ subHeader: 'Wrong email or password' }));
+  });
+
+  it('redirects to home when already logged in', async () => {
+    const { component, fixture } = await setupComponent(LoginPageComponent, { user: TEST_USER });
+    fixture.detectChanges();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    await component.ionViewWillEnter();
+    expect(navigate).toHaveBeenCalledWith('/');
   });
 });

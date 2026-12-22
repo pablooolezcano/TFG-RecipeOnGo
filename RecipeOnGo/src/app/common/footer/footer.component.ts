@@ -1,61 +1,62 @@
-import { Component, OnInit } from '@angular/core';
-import { Router} from '@angular/router';
+import { ChangeDetectionStrategy, Component, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { Device } from '@capacitor/device';
 import { Keyboard } from '@capacitor/keyboard';
+import type { PluginListenerHandle } from '@capacitor/core';
+import { Subscription } from 'rxjs';
+import { AuthService } from '../../services/auth.service';
+
 @Component({
   selector: 'app-footer',
   templateUrl: './footer.component.html',
   styleUrls: ['./footer.component.scss'],
+  standalone: false,
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
-export class FooterComponent  implements OnInit {
+export class FooterComponent implements OnInit, OnDestroy {
 
   isLogged: boolean = false;
   platform: string = "";
   keyboardActive: boolean = false;
   showFooter: boolean = true;
-  constructor(private router: Router) { }
+  private userSub?: Subscription;
+  private keyboardListeners: PluginListenerHandle[] = [];
 
-  ionViewWillEnter(){
-    this.isLogged = false;
-    if(localStorage.getItem('user_login_uid')){
-      this.isLogged = true;
-    }
-  }
+  constructor(private authService: AuthService, private zone: NgZone) { }
 
   ngOnInit() {
-    this.isLogged = false;
-    if (localStorage.getItem('user_login_uid')) {
-      this.isLogged = true;
-    }
+    this.userSub = this.authService.user$.subscribe((user) => this.isLogged = !!user);
     this.getDeviceInfo();
-
-    if(this.platform !== 'web'){
-      Keyboard.addListener('keyboardDidShow', () => {
-        this.keyboardActive = true;
-        this.changeShowFooter();
-      });
-      Keyboard.addListener('keyboardDidHide', () => {
-        this.keyboardActive = false;
-        this.changeShowFooter();
-      });
-    }
   }
+
+  ngOnDestroy() {
+    this.userSub?.unsubscribe();
+    this.keyboardListeners.forEach((listener) => listener.remove());
+    this.keyboardListeners = [];
+  }
+
   async getDeviceInfo() {
     const info = await Device.getInfo();
     this.platform = info.platform;
-    console.log(this.platform);
     this.changeShowFooter();
-  }
-  changeShowFooter() {
-    if (this.platform == 'web') {
-      this.showFooter = false;
-    } else {
-      if (this.keyboardActive == true) {
-        this.showFooter = false;
-      } else {
-        this.showFooter = true;
-      }
+    if (this.platform !== 'web') {
+      await this.listenKeyboard();
     }
   }
 
+  private async listenKeyboard() {
+    this.keyboardListeners.push(
+      await Keyboard.addListener('keyboardDidShow', () => this.zone.run(() => {
+        this.keyboardActive = true;
+        this.changeShowFooter();
+      })),
+      await Keyboard.addListener('keyboardDidHide', () => this.zone.run(() => {
+        this.keyboardActive = false;
+        this.changeShowFooter();
+      })),
+    );
+  }
+
+  changeShowFooter() {
+    this.showFooter = this.platform !== 'web' && !this.keyboardActive;
+  }
 }

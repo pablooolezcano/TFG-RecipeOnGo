@@ -1,7 +1,7 @@
 <ion-header>
   <ion-toolbar>
     <ion-buttons slot="start">
-      <ion-back-button default-href="#"></ion-back-button>
+      <ion-back-button defaultHref="/home"></ion-back-button>
     </ion-buttons>
     <ion-title>Register Page</ion-title>
     <app-menu-buttons-item slot="end"></app-menu-buttons-item>
@@ -12,29 +12,31 @@
     <ion-card>
       <ion-label id="name">Name</ion-label>
       <ion-item lines="none">
-        <ion-input placeholder="Name" [value]="registerName" (ionInput)="onInputName($event)" #ionInputEl></ion-input>
+        <ion-input aria-labelledby="name" placeholder="Name" autocomplete="name" maxlength="60" [value]="registerName"
+          (ionInput)="onInputName($event)" #ionInputEl></ion-input>
       </ion-item>
 
       <br>
 
       <ion-label id="email">Email</ion-label>
       <ion-item lines="none">
-        <ion-input type="email" placeholder="Enter email" [value]="registerEmail" (ionInput)="onInputEmail($event)"
-          #ionInputE2></ion-input>
+        <ion-input aria-labelledby="email" type="email" placeholder="Enter email" autocomplete="email" inputmode="email"
+          maxlength="254" [value]="registerEmail" (ionInput)="onInputEmail($event)" #ionInputE2></ion-input>
       </ion-item>
 
       <br>
 
       <ion-label id="password">Password</ion-label>
       <ion-item lines="none">
-        <ion-input type="password" placeholder="Password" [value]="registerPasswd"
-          (ionInput)="onInputPassword($event)" #ionInputE3></ion-input>
+        <ion-input aria-labelledby="password" type="password" [placeholder]="'Password (min. ' + minPasswordLength + ' characters)'"
+          autocomplete="new-password" maxlength="128" [value]="registerPasswd" (ionInput)="onInputPassword($event)"
+          #ionInputE3></ion-input>
       </ion-item>
 
       <br>
       <ion-list>
 
-        <ion-button (click)="register()">REGISTER</ion-button>
+        <ion-button (click)="register()" [disabled]="isSubmitting">REGISTER</ion-button>
         <br><br>
         <ion-label>Already registered? Go to Login</ion-label>
         <br>
