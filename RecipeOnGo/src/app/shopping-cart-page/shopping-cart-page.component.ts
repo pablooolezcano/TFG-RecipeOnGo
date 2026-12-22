@@ -1,23 +1,23 @@
-import { Component, OnInit, ViewChild } from '@angular/core';
-import { initializeApp } from "firebase/app";
-import { environment } from 'src/environments/environment';
-import { getFirestore, doc,getDoc, setDoc, updateDoc } from "firebase/firestore";
-import type { IonInput } from '@ionic/angular';
+import { ChangeDetectionStrategy, Component, ViewChild } from '@angular/core';
+import type { IonInput } from '@ionic/angular/lazy';
 import { Router } from '@angular/router';
-import { AlertController } from '@ionic/angular';
+import { AlertController } from '@ionic/angular/lazy';
+import { AuthService } from '../services/auth.service';
+import { MAX_LIST_ITEMS, UserDataService } from '../services/user-data.service';
+
 @Component({
   selector: 'app-shopping-cart-page',
   templateUrl: './shopping-cart-page.component.html',
   styleUrls: ['./shopping-cart-page.component.scss'],
+  standalone: false,
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
-export class ShoppingCartPageComponent  implements OnInit {
+export class ShoppingCartPageComponent {
 
   public alertButtons = [
     {
       text: 'Cancel',
       role: 'cancel',
-      handler: () => {
-      },
     },
     {
       text: 'Yes',
@@ -28,94 +28,67 @@ export class ShoppingCartPageComponent  implements OnInit {
     },
   ];
   @ViewChild('ionInputEl', { static: true }) ionInputEl!: IonInput;
-  shoppingList: any = [""];
-  aux: any;
+  shoppingList: string[] = [];
   inputText: string = "";
-  user_uid: string | null = "";
+  isLogged: boolean = false;
 
-  constructor(private alertController: AlertController, private router: Router) { }
+  constructor(private alertController: AlertController, private router: Router, private authService: AuthService,
+    private userData: UserDataService) { }
 
-  ionViewWillEnter(){
-    this.user_uid = localStorage.getItem('user_login_uid');
-    this.getFireDatabaseDoc();
-
-    if(!this.user_uid){
+  async ionViewWillEnter(){
+    const user = await this.authService.getCurrentUser();
+    this.isLogged = !!user;
+    if (!user) {
+      this.shoppingList = [];
       this.presentNotLoginAlert();
+      return;
     }
+    await this.getFireDatabaseDoc();
   }
-  ngOnInit() {
-    const firebaseConfig = environment.firebaseConfig;
-    const app = initializeApp(firebaseConfig);
-  }
-  
-  async getFireDatabaseDoc(){
-    const db = getFirestore();
-    const docRef = doc(db, "shopping-lists", "" + this.user_uid);
 
-    try{
-      const docSnap = await getDoc(docRef);
-      if(docSnap.exists()){
-        this.shoppingList = docSnap.data()['list'];
-      }
-    } catch(error) {
+  async getFireDatabaseDoc(){
+    try {
+      this.shoppingList = await this.userData.getShoppingList();
+    } catch (error) {
       this.presentErrorGetFirebaseData();
-      console.log(error)
+      console.error(error);
     }
   }
+
   onInputText(ev: any) {
     const value = ev.target!.value;
     this.ionInputEl.value = this.inputText = value;
   }
 
-  add_to_database(){
-
-    const firebaseConfig = environment.firebaseConfig;
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-
-    let list;
-    if(this.inputText != ""){
-      list = this.shoppingList;
-      list.push(this.inputText);
+  async add_to_database(){
+    const item = UserDataService.sanitizeShoppingItem(this.inputText);
+    if (!this.isLogged || item === "" || this.shoppingList.length >= MAX_LIST_ITEMS) {
+      return;
     }
-    if(this.user_uid != null){
-      const docRef = doc(db, "shopping-lists", "" + this.user_uid);
-    let data = {
-      "list": list
-    };
-    setDoc(docRef, data);
-    }
-
-  }
-  deleteList(){
-    const firebaseConfig = environment.firebaseConfig;
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-
-    const docRef = doc(db, "shopping-lists", "" + this.user_uid);
-    this.shoppingList = [""];
-    const data = {
-      "list": this.shoppingList
-    }
-    updateDoc(docRef, data)
+    await this.saveList([...this.shoppingList, item]);
   }
 
-  deleteListItem(item: string) {
-    const firebaseConfig = environment.firebaseConfig;
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-    let list = [];
-    if (this.shoppingList) {
-      list = this.shoppingList;
-      if (list.includes(item)) {
-        let index = list.indexOf(item);
-        list.splice(index, 1);
-        const docRef = doc(db, "shopping-lists", "" + this.user_uid);
-        let data = {
-          "list": list
-        };
-        updateDoc(docRef, data);
-      }
+  async deleteList(){
+    await this.saveList([]);
+  }
+
+  async deleteListItem(item: string) {
+    const index = this.shoppingList.indexOf(item);
+    if (index === -1) {
+      return;
+    }
+    const list = [...this.shoppingList];
+    list.splice(index, 1);
+    await this.saveList(list);
+  }
+
+  private async saveList(list: string[]) {
+    try {
+      await this.userData.setShoppingList(list);
+      this.shoppingList = list;
+    } catch (error) {
+      this.presentErrorGetFirebaseData();
+      console.error(error);
     }
   }
 
@@ -147,11 +120,7 @@ export class ShoppingCartPageComponent  implements OnInit {
     const alert = await this.alertController.create({
       header: 'Data access error',
       subHeader: 'An error has occurred while accessing your data in the database',
-      buttons: [{
-        text: 'OK',
-        handler: () => {
-        },
-      },],
+      buttons: ['OK'],
     });
     await alert.present();
   }

@@ -1,21 +1,18 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
+import { AlertController } from '@ionic/angular/lazy';
 import { SpooncularApiService } from '../services/spooncular-api.service';
-import { initializeApp } from "firebase/app";
-import { environment } from 'src/environments/environment';
-import { getFirestore, doc,getDoc, setDoc } from "firebase/firestore";
-import { IonToggle } from '@ionic/angular';
-import { ViewChild } from '@angular/core';
-import { AlertController } from '@ionic/angular';
+import { AuthService } from '../services/auth.service';
+import { UserDataService } from '../services/user-data.service';
 
 @Component({
   selector: 'app-recipe-detail',
   templateUrl: './recipe-detail.component.html',
   styleUrls: ['./recipe-detail.component.scss'],
+  standalone: false,
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
-export class RecipeDetailComponent  implements OnInit {
-
-  @ViewChild('myToggle') myToggle!: IonToggle;
+export class RecipeDetailComponent implements OnInit {
 
   recipeTitle: string = "";
   imageUrl: string = "";
@@ -30,37 +27,35 @@ export class RecipeDetailComponent  implements OnInit {
   navFromAdvanceSearch: boolean = false;
   recipeIntructions: any;
   recipeId: number = 0;
-  favRecipesList: any = [];
+  favRecipesList: number[] = [];
   isFavorite: boolean = false;
-  user_uid: string | null = localStorage.getItem('user_login_uid');
+  isLogged: boolean = false;
 
-  constructor(private router: Router, private apiService: SpooncularApiService, private alertController: AlertController) { }
-
-  ionViewWillEnter(){}
+  constructor(private router: Router, private apiService: SpooncularApiService, private alertController: AlertController,
+    private authService: AuthService, private userData: UserDataService) { }
 
   ngOnInit() {
     this.extendedIngredients = [];
     this.usedIngredients = [];
-    const navigation = this.router.getCurrentNavigation();
+    const navigation = this.router.currentNavigation();
     if (navigation && navigation.extras.state) {
       const data = navigation.extras.state['data'];
 
-      this.recipeId = data.id;
+      this.recipeId = Number(data.id);
       this.recipeTitle = data.title;
       this.imageUrl = data.image;
 
       if (data.extendedIngredients) {
         this.extendedIngredients = data.extendedIngredients;
-        this.recipeIntructions = data.analyzedInstructions['0']['steps'];
+        this.recipeIntructions = data.analyzedInstructions?.[0]?.steps ?? [];
         this.navFromFavs = true;
       } else if (data.usedIngredients) {
         this.missingIngredients = data.missedIngredients;
         this.usedIngredients = data.usedIngredients;
         //GET RECIPE INSTRUCTIONS
-        this.apiService.getRecipeIntructions(data.id).subscribe(
+        this.apiService.getRecipeIntructions(this.recipeId).subscribe(
           (response) => {
-            let array = Object.entries(response);
-            this.recipeIntructions = array['0']['1']['steps'];
+            this.recipeIntructions = Array.isArray(response) ? response[0]?.steps ?? [] : [];
           },
         );
       } else if (data.nutrition) {
@@ -68,82 +63,60 @@ export class RecipeDetailComponent  implements OnInit {
         this.apiService.getOneRecipeInfo(this.recipeId).subscribe((response) => {
           this.advancedRecipeInfo = response;
           this.extendedIngredients = this.advancedRecipeInfo.extendedIngredients;
-        })
-        this.caloriesInfo = data.nutrition.nutrients.find((nutrient: any) => nutrient.name === 'Calories').amount.toFixed(1);
-        this.proteinsInfo = data.nutrition.nutrients.find((nutrient: any) => nutrient.name === 'Protein').amount.toFixed(1);
-        this.fatsInfo = data.nutrition.nutrients.find((nutrient: any) => nutrient.name === 'Fat').amount.toFixed(1);
-        this.recipeIntructions = data.analyzedInstructions['0']['steps'];
+        });
+        this.caloriesInfo = this.nutrient(data, 'Calories');
+        this.proteinsInfo = this.nutrient(data, 'Protein');
+        this.fatsInfo = this.nutrient(data, 'Fat');
+        this.recipeIntructions = data.analyzedInstructions?.[0]?.steps ?? [];
       }
       this.getFireDatabaseDoc();
     }
   }
+
+  private nutrient(data: any, name: string): string {
+    const amount = data.nutrition?.nutrients?.find((nutrient: any) => nutrient.name === name)?.amount;
+    return typeof amount === 'number' ? amount.toFixed(1) : '';
+  }
+
   async getFireDatabaseDoc(){
-    const firebaseConfig = environment.firebaseConfig;
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore();
-    const docRef = doc(db, "favourites", "" + this.user_uid);
-
-    try{
-      const docSnap = await getDoc(docRef);
-      if(docSnap.exists()){
-        this.favRecipesList = docSnap.data()['ids'];
-        let list = this.favRecipesList;
-        if (list.includes(this.recipeId)) {
-            this.myToggle.checked = true;
-          }
-      }
-    } catch(error) {
+    const user = await this.authService.getCurrentUser();
+    this.isLogged = !!user;
+    if (!user) {
+      return;
+    }
+    try {
+      this.favRecipesList = await this.userData.getFavourites();
+      this.isFavorite = this.favRecipesList.includes(this.recipeId);
+    } catch (error) {
       this.presentErrorGetFirebaseData();
-      console.log(error)
+      console.error(error);
     }
   }
-  toggleFavorite() {
-    this.isFavorite = !this.myToggle.checked;
 
-    const firebaseConfig = environment.firebaseConfig;
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-    let list;
-    if (this.isFavorite) {
-      if (this.favRecipesList) {
-        list = this.favRecipesList;
-        list.push(this.recipeId);
-      } else {
-        list = [];
-        list.push(this.recipeId);
-      }
-      if (this.user_uid != null) {
-        const docRef = doc(db, "favourites", "" + this.user_uid);
-        let data = {
-          "ids": list
-        };
-        setDoc(docRef, data);
-      }
-      this.getFireDatabaseDoc();
-    } else if (this.isFavorite == false) {
-      if (this.favRecipesList) {
-        list = this.favRecipesList;
-        if (list.includes(this.recipeId)) {
-          let index = list.indexOf(this.recipeId);
-          list.splice(index, 1);
-          const docRef = doc(db, "favourites", "" + this.user_uid);
-          let data = {
-            "ids": list
-          };
-          setDoc(docRef, data);
-        }
-      }
+  async toggleFavorite(event: CustomEvent<{ checked: boolean }>) {
+    const checked = event.detail.checked;
+    const favourites = new Set(this.favRecipesList);
+    if (checked) {
+      favourites.add(this.recipeId);
+    } else {
+      favourites.delete(this.recipeId);
+    }
+    try {
+      await this.userData.setFavourites([...favourites]);
+      this.favRecipesList = [...favourites];
+      this.isFavorite = checked;
+    } catch (error) {
+      this.isFavorite = !checked;
+      this.presentErrorGetFirebaseData();
+      console.error(error);
     }
   }
+
   async presentErrorGetFirebaseData() {
     const alert = await this.alertController.create({
       header: 'Data access error',
       subHeader: 'An error has occurred while accessing your data in the database',
-      buttons: [{
-        text: 'OK',
-        handler: () => {
-        },
-      },],
+      buttons: ['OK'],
     });
     await alert.present();
   }

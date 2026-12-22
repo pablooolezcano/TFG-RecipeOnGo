@@ -7,6 +7,25 @@
 
   <base href="/" />
 
+  <!--
+    Content Security Policy: only allows code from the app itself and network
+    access to the services it really uses (Firebase Auth/Firestore and the
+    Spoonacular API/images). 'unsafe-inline' for styles is required by Ionic.
+  -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self';
+    style-src 'self' 'unsafe-inline';
+    img-src 'self' data: blob: https://spoonacular.com https://*.spoonacular.com;
+    font-src 'self' data:;
+    connect-src 'self' https://api.spoonacular.com https://*.googleapis.com ws://localhost:* ws://127.0.0.1:*;
+    frame-src 'none';
+    object-src 'none';
+    base-uri 'self';
+    form-action 'self';
+  " />
+  <meta name="referrer" content="no-referrer" />
+
   <meta name="color-scheme" content="light dark" />
   <meta name="viewport" content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="format-detection" content="telephone=no" />

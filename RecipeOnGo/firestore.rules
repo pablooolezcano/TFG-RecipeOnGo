@@ -1,0 +1,42 @@
+rules_version = '2';
+
+// Security rules for the RecipeOnGo Firestore database.
+// Deploy with:  npx firebase-tools deploy --only firestore:rules --project tfg-recipeongo
+//
+// Each user can only read and write the documents whose id is their own uid.
+// Everything else is denied.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function onlyField(field) {
+      return request.resource.data.keys().hasOnly([field]);
+    }
+
+    // favourites/{uid} -> { ids: number[] }
+    match /favourites/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && onlyField('ids')
+        && request.resource.data.ids is list
+        && request.resource.data.ids.size() <= 500;
+    }
+
+    // shopping-lists/{uid} -> { list: string[] }
+    match /shopping-lists/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && onlyField('list')
+        && request.resource.data.list is list
+        && request.resource.data.list.size() <= 500;
+    }
+
+    // Deny everything else (including listing whole collections).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,7 +1,7 @@
 <ion-header>
   <ion-toolbar>
     <ion-buttons slot="start">
-      <ion-back-button default-href="#"></ion-back-button>
+      <ion-back-button defaultHref="/home"></ion-back-button>
     </ion-buttons>
     <ion-title>Login Page</ion-title>
     <app-menu-buttons-item slot="end"></app-menu-buttons-item>
@@ -13,18 +13,20 @@
     <ion-card>
       <ion-label id="email">Email</ion-label>
       <ion-item lines="none">
-        <ion-input placeholder="Enter email" type="email" [value]="loginEmail" (ionInput)="onInputEmail($event)"
+        <ion-input aria-labelledby="email" placeholder="Enter email" type="email" autocomplete="email" inputmode="email"
+          maxlength="254" [value]="loginEmail" (ionInput)="onInputEmail($event)" (keyup.enter)="login()"
           #ionInputEl></ion-input>
       </ion-item>
       <br>
       <ion-label id="password">Password</ion-label>
       <ion-item lines="none">
-        <ion-input placeholder="Password" type="password" [value]="loginPasswd" (ionInput)="onInputPassword($event)"
+        <ion-input aria-labelledby="password" placeholder="Password" type="password" autocomplete="current-password"
+          maxlength="128" [value]="loginPasswd" (ionInput)="onInputPassword($event)" (keyup.enter)="login()"
           #ionInputE2></ion-input>
       </ion-item>
       <br>
       <ion-list>
-        <ion-button (click)="login()">LOGIN</ion-button>
+        <ion-button (click)="login()" [disabled]="isSubmitting">LOGIN</ion-button>
         <br><br>
         <ion-label>Not registered yet?</ion-label>
         <br>

@@ -1,11 +1,13 @@
-import { Component, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
 import { SpooncularApiService } from '../services/spooncular-api.service';
 import { Router, NavigationExtras } from '@angular/router';
-import { AlertController } from '@ionic/angular';
+import { AlertController } from '@ionic/angular/lazy';
 @Component({
   selector: 'app-search-recipe',
   templateUrl: './search-recipe.component.html',
   styleUrls: ['./search-recipe.component.scss'],
+  standalone: false,
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class SearchRecipeComponent  implements OnInit {
 
@@ -16,18 +18,15 @@ export class SearchRecipeComponent  implements OnInit {
   advanceSearchRecipes: any = [];
   existResult: boolean = false;
   existRandom: boolean = true;
-  user_uid: string | null = "";
 
   constructor(private apiService: SpooncularApiService, private router: Router, private alertController: AlertController) { }
-
-  ionViewWillEnter(){}
 
   ngOnInit() {
     if(this.existRandom == true){
       this.apiService.getRandomRecipes().subscribe(
         (response) => {
           this.recipes = response;
-          let randomRecipes = this.recipes['recipes'];
+          const randomRecipes = this.recipes['recipes'];
           this.recipes = randomRecipes;
           this.existResult = true;
           this.existRandom = false;
@@ -47,7 +46,7 @@ export class SearchRecipeComponent  implements OnInit {
     this.apiService.getRandomRecipes().subscribe(
       (response) => {
         this.recipes = response;
-        let randomRecipes = this.recipes['recipes'];
+        const randomRecipes = this.recipes['recipes'];
         this.recipes = randomRecipes;
         this.existResult = true;
         this.existRandom = false;
@@ -75,7 +74,7 @@ export class SearchRecipeComponent  implements OnInit {
   }
 
   search(event: any){
-    this.searchText = event.detail.value;
+    this.searchText = String(event.detail.value ?? "").trim();
     if(this.searchText !== ""){
       this.apiService.getRecipes(this.searchText).subscribe(
         (response) => {
@@ -176,6 +175,13 @@ export class SearchRecipeComponent  implements OnInit {
                 }else{
                   this.recipes = this.advanceSearchRecipes.results;
                   this.existResult = true;
+                }
+              },
+              (error) => {
+                if(error.status == 402){
+                  this.presentErrorMaxQueries();
+                }else{
+                  this.presentUnexpectedError();
                 }
               }
             )

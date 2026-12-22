@@ -1,7 +1,7 @@
 <ion-header>
   <ion-toolbar>
     <ion-buttons slot="start">
-      <ion-back-button default-href="#"></ion-back-button>
+      <ion-back-button defaultHref="/search-recipe"></ion-back-button>
     </ion-buttons>
     <ion-title>{{recipeTitle}}</ion-title>
     <app-menu-buttons-item slot="end"></app-menu-buttons-item>
@@ -11,12 +11,12 @@
   <div class="web-center-container">
     <ion-card *ngIf="!navFromAdvanceSearch">
       <ion-img src={{imageUrl}} alt="Imagen"
-        *ngIf="imageUrl != 'https://spoonacular.com/recipeImages/624304-312x231.jpg'"></ion-img>
+        *ngIf="imageUrl !== 'https://spoonacular.com/recipeImages/624304-312x231.jpg'"></ion-img>
 
-      <ion-card-header *ngIf="imageUrl == 'https://spoonacular.com/recipeImages/624304-312x231.jpg'">
+      <ion-card-header *ngIf="imageUrl === 'https://spoonacular.com/recipeImages/624304-312x231.jpg'">
         <ion-card-title>{{recipeTitle}}</ion-card-title>
       </ion-card-header>
-      <ion-toggle #myToggle *ngIf="user_uid" (click)="toggleFavorite()">Mark as favourite:</ion-toggle>
+      <ion-toggle *ngIf="isLogged" [checked]="isFavorite" (ionChange)="toggleFavorite($event)">Mark as favourite:</ion-toggle>
       <ion-card-content>
 
       </ion-card-content>
@@ -41,12 +41,12 @@
 
     <ion-card *ngIf="navFromAdvanceSearch">
       <ion-img src={{imageUrl}} alt="Imagen"
-        *ngIf="imageUrl != 'https://spoonacular.com/recipeImages/624304-312x231.jpg'"></ion-img>
+        *ngIf="imageUrl !== 'https://spoonacular.com/recipeImages/624304-312x231.jpg'"></ion-img>
 
-      <ion-card-header *ngIf="imageUrl == 'https://spoonacular.com/recipeImages/624304-312x231.jpg'">
+      <ion-card-header *ngIf="imageUrl === 'https://spoonacular.com/recipeImages/624304-312x231.jpg'">
         <ion-card-title>{{recipeTitle}}</ion-card-title>
       </ion-card-header>
-      <ion-toggle #myToggle *ngIf="user_uid" (click)="toggleFavorite()">Mark as favourite:</ion-toggle>
+      <ion-toggle *ngIf="isLogged" [checked]="isFavorite" (ionChange)="toggleFavorite($event)">Mark as favourite:</ion-toggle>
       <ion-card-content>
 
       </ion-card-content>

@@ -1,17 +1,11 @@
-<head>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css">
-</head>
 <ion-footer *ngIf="showFooter">
   <footer>
     <div class="toolbar">
-      <a routerLink="/home" routerLinkActive="active"><i class="fas fa-home"></i></a>
-      <a routerLink="/search-recipe" routerLinkActive="active"><i class="fas fa-search"></i></a>
-      <a routerLink="/favourites" routerLinkActive="active"><i class="fas fa-heart"></i></a>
-      <a routerLink="/shopping-cart" routerLinkActive="active"><i class="fas fa-shopping-cart"></i></a>
-
-      <a *ngIf="isLogged" routerLink="/profile" routerLinkActive="active"><i class="fas fa-user"></i></a>
-      <!-- <a *ngIf="!isLogged" routerLink="/login" routerLinkActive="active"><i class="fas fa-user"></i></a> -->
-      
+      <a routerLink="/home" routerLinkActive="active" aria-label="Home"><ion-icon name="home" aria-hidden="true"></ion-icon></a>
+      <a routerLink="/search-recipe" routerLinkActive="active" aria-label="Search recipes"><ion-icon name="search" aria-hidden="true"></ion-icon></a>
+      <a routerLink="/favourites" routerLinkActive="active" aria-label="Favourites"><ion-icon name="heart" aria-hidden="true"></ion-icon></a>
+      <a routerLink="/shopping-cart" routerLinkActive="active" aria-label="Shopping list"><ion-icon name="cart" aria-hidden="true"></ion-icon></a>
+      <a *ngIf="isLogged" routerLink="/profile" routerLinkActive="active" aria-label="Profile"><ion-icon name="person" aria-hidden="true"></ion-icon></a>
     </div>
   </footer>
 </ion-footer>

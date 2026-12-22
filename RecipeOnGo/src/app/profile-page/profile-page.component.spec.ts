@@ -1,51 +1,58 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
-import { IonicModule } from '@ionic/angular';
-
-import { ProfilePageComponent } from './profile-page.component';
 import { Router } from '@angular/router';
+import { TestBed } from '@angular/core/testing';
+import { ProfilePageComponent } from './profile-page.component';
+import { setupComponent, TEST_USER } from '../../testing/test-helpers';
+
 describe('ProfilePageComponent', () => {
-  let component: ProfilePageComponent;
-  let fixture: ComponentFixture<ProfilePageComponent>;
-  let router: Router;
-
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
-      declarations: [ ProfilePageComponent ],
-      imports: [IonicModule.forRoot()]
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(ProfilePageComponent);
-    component = fixture.componentInstance;
-    router = TestBed.inject(Router);
+  it('should create', async () => {
+    const { component, fixture } = await setupComponent(ProfilePageComponent, { user: TEST_USER });
     fixture.detectChanges();
-  }));
-
-  it('should create', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should handle logOut', () => {
-    spyOn(localStorage, 'removeItem');
-    const navigateSpy = spyOn(router, 'navigateByUrl').and.returnValue(Promise.resolve(true));
-
-    component.logOut();
-
-    expect(localStorage.removeItem).toHaveBeenCalledWith('user_login_uid');
-    expect(component.userEmail).toEqual('');
-    expect(component.userName).toEqual('');
-    expect(navigateSpy).toHaveBeenCalledWith('/home');
+  it('loads the user data from the Firebase session', async () => {
+    const { component } = await setupComponent(ProfilePageComponent, { user: TEST_USER });
+    await component.ionViewWillEnter();
+    expect(component.userEmail).toBe('user@example.com');
+    expect(component.userName).toBe('Test User');
   });
 
-  it('should handle getActualFirebaseUser', () => {
+  it('asks to log in when there is no session', async () => {
+    const { component, alertController } = await setupComponent(ProfilePageComponent);
+    await component.ionViewWillEnter();
+    expect(alertController.create).toHaveBeenCalled();
+  });
 
-    const authMock = {
-      onAuthStateChanged: (callback: (user: any) => void) => {
-        // Simular un usuario autenticado
-        callback({ displayName: 'Test User' });
-      }
-    };
-    component.getActualFirebaseUser(authMock);
+  it('logOut signs out of Firebase and navigates home', async () => {
+    const { component, auth } = await setupComponent(ProfilePageComponent, { user: TEST_USER });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    await component.logOut();
+    expect(auth.logout).toHaveBeenCalled();
+    expect(component.userEmail).toBe('');
+    expect(navigate).toHaveBeenCalledWith('/home');
+  });
 
-    expect(component.userName).toBe('Test User');
+  it('deletes the user data before deleting the account', async () => {
+    const { component, auth, userData } = await setupComponent(ProfilePageComponent, { user: TEST_USER });
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const order: string[] = [];
+    userData.deleteAllUserData.mockImplementation(async () => { order.push('data'); });
+    auth.deleteAccount.mockImplementation(async () => { order.push('account'); });
+    await component.deleteAccount();
+    expect(order).toEqual(['data', 'account']);
+  });
+
+  it('does not continue when re-authentication fails', async () => {
+    const { component, auth } = await setupComponent(ProfilePageComponent, { user: TEST_USER });
+    auth.reauthenticate.mockRejectedValueOnce(new Error('auth/wrong-password'));
+    const deleteSpy = vi.spyOn(component, 'deleteAccount');
+    await component.reAuthenticateUser('bad', 'delete');
+    expect(deleteSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects short new passwords', async () => {
+    const { component, auth } = await setupComponent(ProfilePageComponent, { user: TEST_USER });
+    await component.changePassword('short');
+    expect(auth.changePassword).not.toHaveBeenCalled();
   });
 });
